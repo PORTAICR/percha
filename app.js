@@ -124,8 +124,12 @@ async function guardarLook(lista) {
   const ids = idsDe(lista).sort();
   if (!looks.some(l => l.join() === ids.join())) { looks.unshift(ids); await guardarKV('looks', looks); }
 }
+// Con la IA activa no se pega la ropa encima de la foto: solo las prendas y la foto real.
+const conIA = () => Boolean(real && llave);
 const verOutfit = (lista, ...pie) => el('div', { class: 'outfit' },
-  el('div', { class: 'vista' }, avatar(lista), el('div', { class: 'tira' }, lista.map(p => foto(p)))), lista.length > 0 && puesto(lista), ...pie);
+  conIA() ? el('div', { class: 'mini' }, lista.map(p => foto(p)))
+    : el('div', { class: 'vista' }, avatar(lista), el('div', { class: 'tira' }, lista.map(p => foto(p)))),
+  lista.length > 0 && puesto(lista), ...pie);
 
 function usar(lista) {
   const fecha = el('input', { type: 'date', value: hoy(), 'aria-label': 'Fecha' });
@@ -201,12 +205,12 @@ const PANTALLAS = {
           sel('piel', PIEL, 'Piel'), sel('pelo', PELO, 'Cabello')),
         el('button', { class: 'si' }, 'Guardar medidas')),
       perfil && el('p', { class: 'nota' }, `Tipo de cuerpo estimado: ${tipoCuerpo(perfil)}. Los consejos son una guía, no una regla.`),
-      el('h2', {}, 'Mi foto'),
+      !conIA() && [el('h2', {}, 'Mi foto'),
       el('p', { class: 'nota' }, 'De frente, de pies a cabeza, brazos un poco separados y ropa pegada. Para que salga sin fondo: en Fotos, mantén el dedo sobre tu figura, toca Compartir, Guardar imagen, y sube esa.'),
       el('div', { class: 'fila' }, el('label', { class: 'btn si' }, yo ? 'Cambiar foto' : 'Subir mi foto',
           el('input', { type: 'file', accept: 'image/*', hidden: true, onchange: e => ponerFoto(e.target.files[0]) })),
         yo && el('button', { onclick: async () => { yo = null; await guardarKV('yo', yo); pintar(); } }, 'Volver a la silueta')),
-      el('div', { class: 'vista' }, avatar()),
+      el('div', { class: 'vista' }, avatar())],
       seccionPuesto()];
   },
   agenda() {
