@@ -138,13 +138,82 @@ function maleta(prendas, n, clima) {
     .sort((a, b) => NEUTROS.includes(b.color) - NEUTROS.includes(a.color)).slice(0, c));
 }
 
+// Manchas opacas conectadas (indices de pixel), de mayor a menor.
+function manchas(d, w, h) {
+  const visto = new Uint8Array(w * h), lista = [];
+  const opaco = i => d[i * 4 + 3] >= 20;
+  for (let s = 0; s < w * h; s++) {
+    if (visto[s] || !opaco(s)) continue;
+    const m = [s], pila = [s]; visto[s] = 1;
+    while (pila.length) {
+      const i = pila.pop(), x = i % w;
+      for (const j of [x > 0 && i - 1, x < w - 1 && i + 1, i >= w && i - w, i < w * (h - 1) && i + w]) {
+        if (j !== false && !visto[j] && opaco(j)) { visto[j] = 1; m.push(j); pila.push(j); }
+      }
+    }
+    lista.push(m);
+  }
+  return lista.sort((a, b) => b.length - a.length);
+}
+
+// Quita rayas y motas sueltas (restos de un recorte) y devuelve la caja de lo que queda.
+// Se conservan las piezas grandes, asi un par de zapatos o de aretes sigue siendo un par.
+function limpiar(d, w, h) {
+  let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  const todas = manchas(d, w, h);
+  for (const m of todas) {
+    let a = w, b = -1, c = h, e = -1;
+    for (const i of m) { const x = i % w, y = (i / w) | 0; a = Math.min(a, x); b = Math.max(b, x); c = Math.min(c, y); e = Math.max(e, y); }
+    const raya = Math.min(b - a, e - c) < Math.max(2, Math.min(w, h) * .025) && m !== todas[0];
+    if (raya || m.length < todas[0].length * .08) { for (const i of m) d[i * 4 + 3] = 0; continue; }
+    x0 = Math.min(x0, a); x1 = Math.max(x1, b); y0 = Math.min(y0, c); y1 = Math.max(y1, e);
+  }
+  return x1 < 0 ? null : { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+}
+
+// Mide una prenda ya recortada: ancho del cuerpo de la tela a tres alturas y que parece ser.
+function medir(d, w, h) {
+  const tramos = f => {
+    const y = Math.min(h - 1, Math.floor(h * f)), t = [];
+    let largo = 0;
+    for (let x = 0; x <= w; x++) {
+      if (x < w && d[(y * w + x) * 4 + 3] >= 20) largo++;
+      else if (largo) { t.push(largo); largo = 0; }
+    }
+    return t;
+  };
+  const anchos = [.2, .25, .7].map(f => Math.max(0, ...tramos(f)) / w || 1);
+  const prop = h / w, centroVacio = f => d[(Math.floor(h * f) * w + (w >> 1)) * 4 + 3] < 20;
+  const tipo = prop < .8 && manchas(d, w, h).length === 2 ? 'zapatos'
+    : prop < .5 ? null
+      : centroVacio(.75) && centroVacio(.9) ? 'abajo'
+        : prop > 1.35 ? 'vestido' : 'arriba';
+  return { anchos, tipo };
+}
+
+// Tamano de la prenda sobre el cuerpo, en cm. Se ajusta por la tela del torso o la cadera
+// (no por la punta de las mangas) y el largo se acerca a donde cae de verdad.
+function tallaje(p, m, H) {
+  const [cadera, pecho, torso] = (p.anchos || [1, .7, .7]).map(a => Math.min(1, Math.max(.4, a)));
+  const frente = c => c * .34;
+  const w = {
+    arriba: frente(m.busto) / torso, abrigo: frente(m.busto) * 1.15 / torso,
+    vestido: frente(m.busto) * 1.08 / pecho, abajo: frente(m.cadera) * 1.06 / cadera, zapatos: H * .15,
+  }[p.tipo];
+  let alto = w * p.prop;
+  const acercar = meta => Math.min(alto * 1.3, Math.max(alto * .72, meta));
+  if ((p.tipo === 'arriba' || p.tipo === 'abrigo') && alto > H * .24 && alto < H * .5) alto = acercar(H * (p.tipo === 'abrigo' ? .37 : .32));
+  if (p.tipo === 'abajo' && alto > H * .38) alto = acercar(H * .56);
+  return { w: w * p.escala, h: alto * p.escala };
+}
+
 // Borra un fondo liso inundando desde los bordes. Modifica `d` (RGBA) y devuelve la caja
 // de lo que quedo, o null si el resultado no es creible (se conserva la foto original).
 function quitarFondo(d, w, h, tol = 38) {
   const borde = [];
   for (let x = 0; x < w; x++) borde.push(x, (h - 1) * w + x);
   for (let y = 1; y < h - 1; y++) borde.push(y * w, y * w + w - 1);
-  const yaRecortada = borde.filter(i => d[i * 4 + 3] < 20).length > borde.length / 2;
+  const yaRecortada = borde.filter(i => d[i * 4 + 3] < 20).length > borde.length / 4;
   const fuera = new Uint8Array(w * h);
   if (!yaRecortada) {
     const med = [0, 1, 2].map(c => borde.map(i => d[i * 4 + c]).sort((a, b) => a - b)[borde.length >> 1]);
@@ -160,16 +229,26 @@ function quitarFondo(d, w, h, tol = 38) {
       if (i < w * (h - 1)) pila.push(i + w);
     }
   }
-  let x0 = w, y0 = h, x1 = -1, y1 = -1, quedan = 0;
-  for (let i = 0; i < w * h; i++) {
-    if (fuera[i] || d[i * 4 + 3] < 20) continue;
-    quedan++;
-    const x = i % w, y = (i / w) | 0;
-    x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
-  }
+  let quedan = 0;
+  for (let i = 0; i < w * h; i++) if (!fuera[i] && d[i * 4 + 3] >= 20) quedan++;
   if (quedan < w * h * 0.05 || (!yaRecortada && quedan > w * h * 0.97)) return null;
   for (let i = 0; i < w * h; i++) if (fuera[i]) d[i * 4 + 3] = 0;
-  return { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+  return limpiar(d, w, h);
 }
 
-if (typeof module !== 'undefined') module.exports = { EVENTOS, ajuste, clave, alternar, colorDe, tipoCuerpo, favorece, combinaColor, sugerir, maleta, quitarFondo, diasSin };
+// Cuanto se corrio la cara: ia(i, j) se parece a base(i + dx, j + dy). Imagenes en grises, solo traslacion.
+function alinear(ia, base, w, h, caja, max) {
+  let mejor = { dx: 0, dy: 0, error: Infinity };
+  for (let dy = -max; dy <= max; dy++) for (let dx = -max; dx <= max; dx++) {
+    let suma = 0, n = 0;
+    for (let j = Math.max(0, caja.y); j < Math.min(h, caja.y + caja.h); j++) for (let i = Math.max(0, caja.x); i < Math.min(w, caja.x + caja.w); i++) {
+      const x = i + dx, y = j + dy;
+      if (x < 0 || y < 0 || x >= w || y >= h) continue;
+      suma += Math.abs(ia[j * w + i] - base[y * w + x]); n++;
+    }
+    if (n && suma / n < mejor.error) mejor = { dx, dy, error: suma / n };
+  }
+  return mejor;
+}
+
+if (typeof module !== 'undefined') module.exports = { alinear, limpiar, medir, tallaje, EVENTOS, ajuste, clave, alternar, colorDe, tipoCuerpo, favorece, combinaColor, sugerir, maleta, quitarFondo, diasSin };

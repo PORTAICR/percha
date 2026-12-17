@@ -9,7 +9,7 @@ const PIEL = { clara: '#f1cdb0', media: '#d9a57e', morena: '#b07850', oscura: '#
 const PELO = { negro: '#231a18', castaño: '#5a3825', rubio: '#c99b55', rojizo: '#8e3b23' };
 
 let prendas = [], dias = {}, perfil = null, pantalla = 'hoy', filtro = { ocasion: 'casual', clima: 'calor', plan: '' };
-let looks = [], vetados = [], fijas = [], borrador = [], yo = null;
+let looks = [], vetados = [], fijas = [], borrador = [], yo = null, real = null, llave = null;
 const hoy = () => new Date().toLocaleDateString('sv');
 const $ = s => document.querySelector(s);
 
@@ -40,9 +40,30 @@ async function cargar() {
   looks = await pedir(almacen('kv').get('looks')) || [];
   vetados = await pedir(almacen('kv').get('vetados')) || [];
   yo = await pedir(almacen('kv').get('yo')) || null;
+  real = await pedir(almacen('kv').get('real')) || null;
+  llave = await pedir(almacen('kv').get('llave')) || null;
+  for (const p of prendas.filter(p => !p.anchos)) {
+    try {
+      Object.assign(p, await remedir(p.foto));
+      await pedir(almacen('prendas', 'readwrite').put(p));
+    } catch { /* si una foto falla, se queda como estaba */ }
+  }
 }
 const guardarKV = (k, v) => pedir(almacen('kv', 'readwrite').put(v, k)).catch(fallo);
 const fallo = e => alert('No se pudo guardar: ' + (e?.message || e));
+
+async function remedir(foto) {
+  if (!foto.startsWith('data:image/png')) return { anchos: [1, 1, 1] };
+  const img = new Image(); img.src = foto; await img.decode();
+  const c = el('canvas', { width: img.width, height: img.height }), g = c.getContext('2d');
+  g.drawImage(img, 0, 0);
+  const datos = g.getImageData(0, 0, c.width, c.height), caja = limpiar(datos.data, c.width, c.height);
+  if (!caja) return { anchos: [1, 1, 1] };
+  g.putImageData(datos, 0, 0);
+  const r = el('canvas', { width: caja.w, height: caja.h }), gr = r.getContext('2d');
+  gr.drawImage(c, caja.x, caja.y, caja.w, caja.h, 0, 0, caja.w, caja.h);
+  return { foto: r.toDataURL('image/png'), prop: caja.h / caja.w, anchos: medir(gr.getImageData(0, 0, caja.w, caja.h).data, caja.w, caja.h).anchos };
+}
 
 // ---------- avatar ----------
 // Unidades en cm. Ancho visto de frente ≈ 0.34 del contorno.
@@ -68,10 +89,11 @@ function avatar(outfit = []) {
     const h = Math.min(ancho * p.prop, H * (p.tipo === 'bolso' ? .16 : .06)) * p.escala, w = h / p.prop;
     return el('image', { href: p.foto, x: centro - w / 2, y: y(alto) + (p.dy || 0), width: w, height: h });
   });
-  const sitio = { vestido: [cad * 2.7, .17], abajo: [cad * 2.4, .375], arriba: [hom * 2.9, .165], zapatos: [cad * 1.7, .945], abrigo: [hom * 3.1, .165] };
+  // Borde superior de cada tipo, como fraccion de la estatura.
+  const sitio = { vestido: .17, abajo: .39, arriba: .165, zapatos: .935, abrigo: .165 };
   const ropa = Object.keys(sitio).flatMap(t => outfit.filter(p => p.tipo === t)).flatMap(p => {
-    let w = sitio[p.tipo][0] * p.escala, h = w * p.prop;
-    const top = y(sitio[p.tipo][1]) + (p.dy || 0), tope = H + 2 - top;
+    let { w, h } = tallaje(p, m, H);
+    const top = y(sitio[p.tipo]) + (p.dy || 0), tope = H + 2 - top;
     if (h > tope && p.tipo !== 'zapatos') h = tope;
     if (p.tipo === 'zapatos') return el('image', { href: p.foto, x: cx - w / 2, y: top, width: w, height: h, preserveAspectRatio: 'none' });
     // La prenda se corta en franjas y cada una toma el ancho de su cuerpo a esa altura.
@@ -103,7 +125,7 @@ async function guardarLook(lista) {
   if (!looks.some(l => l.join() === ids.join())) { looks.unshift(ids); await guardarKV('looks', looks); }
 }
 const verOutfit = (lista, ...pie) => el('div', { class: 'outfit' },
-  el('div', { class: 'vista' }, avatar(lista), el('div', { class: 'tira' }, lista.map(p => foto(p)))), ...pie);
+  el('div', { class: 'vista' }, avatar(lista), el('div', { class: 'tira' }, lista.map(p => foto(p)))), lista.length > 0 && puesto(lista), ...pie);
 
 function usar(lista) {
   const fecha = el('input', { type: 'date', value: hoy(), 'aria-label': 'Fecha' });
@@ -184,7 +206,8 @@ const PANTALLAS = {
       el('div', { class: 'fila' }, el('label', { class: 'btn si' }, yo ? 'Cambiar foto' : 'Subir mi foto',
           el('input', { type: 'file', accept: 'image/*', hidden: true, onchange: e => ponerFoto(e.target.files[0]) })),
         yo && el('button', { onclick: async () => { yo = null; await guardarKV('yo', yo); pintar(); } }, 'Volver a la silueta')),
-      el('div', { class: 'vista' }, avatar())];
+      el('div', { class: 'vista' }, avatar()),
+      seccionPuesto()];
   },
   agenda() {
     const fechas = Object.keys(dias).sort().reverse();
@@ -249,11 +272,11 @@ function procesar(origen, fondo) {
     for (let k = 0; k < 3; k++) rgb[k].push(datos.data[i * 4 + k]);
   }
   const color = colorDe(...rgb.map(a => a.sort((p, q) => p - q)[a.length >> 1] || 0));
-  if (!caja) return { foto: origen.toDataURL('image/jpeg', 0.85), prop: h / w, color };
+  if (!caja) return { foto: origen.toDataURL('image/jpeg', 0.85), prop: h / w, color, anchos: [1, 1, 1] };
   g.putImageData(datos, 0, 0);
   const r = el('canvas', { width: caja.w, height: caja.h });
   r.getContext('2d').drawImage(c, caja.x, caja.y, caja.w, caja.h, 0, 0, caja.w, caja.h);
-  return { foto: r.toDataURL('image/png'), prop: caja.h / caja.w, color };
+  return { foto: r.toDataURL('image/png'), prop: caja.h / caja.w, color, ...medir(r.getContext('2d').getImageData(0, 0, caja.w, caja.h).data, caja.w, caja.h) };
 }
 
 // Abre la ficha y se resuelve al cerrarla. `origen` solo existe en fotos nuevas.
@@ -280,9 +303,12 @@ function ficha(p, origen) {
   // En fotos nuevas el color se propone solo; ella lo puede cambiar.
   let tocado = !nueva;
   f.elements.color.onchange = () => { tocado = true; };
+  let tipoTocado = !nueva;
+  f.elements.tipo.onchange = () => { tipoTocado = true; };
   const ver = () => {
     if (nueva) img = procesar(origen, f.elements.fondo.checked);
     if (nueva && !tocado) f.elements.color.value = img.color;
+    if (nueva && !tipoTocado && img.tipo) f.elements.tipo.value = img.tipo;
     $('#previa').replaceChildren(el('img', { src: img.foto, alt: 'Vista previa' }));
   };
   f.elements.fondo.onchange = ver;
@@ -292,7 +318,7 @@ function ficha(p, origen) {
   return new Promise(ok => d.onclose = async () => {
     try {
       if (d.returnValue === 'guardar' || d.returnValue === 'combinar') {
-        const n = { id: v.id || crypto.randomUUID(), foto: img.foto, prop: img.prop, escala: +f.elements.escala.value,
+        const n = { id: v.id || crypto.randomUUID(), foto: img.foto, prop: img.prop, anchos: img.anchos, escala: +f.elements.escala.value,
           ocasiones: new FormData(f).getAll('ocasion') };
         for (const k of ['tipo', 'color', 'corte', 'clima']) n[k] = f.elements[k].value;
         for (const k of ['lavando', 'delicada', 'comoda']) n[k] = f.elements[k].checked;
@@ -318,9 +344,151 @@ async function agregar(archivos) {
   }
 }
 
+// ---------- verme puesto (IA) ----------
+// La IA cambia solo la ropa sobre su foto; la cara original se pega encima.
+const IA = { url: 'https://gen.pollinations.ai/v1/images/edits', modelo: 'google/gemini-3.1-flash-lite-image', costo: '$0,035' };
+const EN_INGLES = { arriba: 'top', abajo: 'bottoms', vestido: 'dress', abrigo: 'jacket or coat worn on top', zapatos: 'shoes',
+  bolso: 'handbag', cinturon: 'belt', aretes: 'earrings', collar: 'necklace', accesorio: 'accessory' };
+const enCurso = new Map();
+
+async function abrir(src) { const img = new Image(); img.src = src; await img.decode(); return img; }
+function lienzo(w, h) { const c = el('canvas', { width: w, height: h }); return [c, c.getContext('2d', { willReadFrequently: true })]; }
+
+async function comoJpeg(src, max) {
+  const img = await abrir(src), k = Math.min(1, max / Math.max(img.width, img.height));
+  const [c, g] = lienzo(Math.round(img.width * k), Math.round(img.height * k));
+  g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', .85);
+}
+
+// El pedido pesa menos de 1 MB: asi Pollinations no guarda las fotos en un enlace.
+async function armarPedido(lista, seed) {
+  const prompt = 'Edit image 1, a photo of me. Change only my clothes: dress me in '
+    + lista.map((p, i) => `the ${EN_INGLES[p.tipo]} from image ${i + 2}`).join(', ')
+    + '. Keep the real color, fabric, pattern and cut of each item, without hangers or clips. Everything else must stay exactly as in image 1: '
+    + 'framing, pose, head position and size, face, hair, body shape, hands, feet, background and lighting. Do not slim or beautify me. Do not zoom, crop or move me.';
+  for (const max of [768, 560, 400]) {
+    const image = [real.foto, ...await Promise.all(lista.map(p => comoJpeg(p.foto, max)))].map(image_url => ({ image_url }));
+    const body = JSON.stringify({ model: IA.modelo, prompt, image, size: '768x1024', response_format: 'b64_json', seed });
+    if (body.length < 1e6) return body;
+  }
+  throw new Error('Son demasiadas prendas juntas. Quita alguna.');
+}
+
+async function pegarCara(src) {
+  const ia = await abrir(src), mia = await abrir(real.foto);
+  const [c, g] = lienzo(ia.width, ia.height);
+  g.drawImage(ia, 0, 0);
+  const W = c.width, H = c.height, { x, y, r } = real.ovalo;
+  // Cuanto movio la IA la cabeza, buscado en pequeño y en grises.
+  const w = 216, h = Math.round(w * H / W);
+  const gris = img => {
+    const [, k] = lienzo(w, h); k.drawImage(img, 0, 0, w, h);
+    const d = k.getImageData(0, 0, w, h).data;
+    return Uint8Array.from({ length: w * h }, (_, i) => (d[i * 4] + d[i * 4 + 1] * 2 + d[i * 4 + 2]) >> 2);
+  };
+  const rx = r * w, ry = rx * 1.35;
+  const caja = { x: Math.round(x * w - rx * 1.3), y: Math.round(y * h - ry * 1.3), w: Math.round(rx * 2.6), h: Math.round(ry * 2.6) };
+  const m = alinear(gris(ia), gris(mia), w, h, caja, 8);
+  // ponytail: solo corrige desplazamiento; si la IA cambia el zoom, cae aqui y se rehace.
+  if (m.error > 16) return { foto: src, ok: false };
+  const dx = m.dx * W / w, dy = m.dy * H / h;
+  const [parche, k] = lienzo(W, H);
+  k.drawImage(mia, -dx, -dy, W, H);
+  k.globalCompositeOperation = 'destination-in';
+  k.translate(x * W - dx, y * H - dy);
+  k.scale(1, 1.35);
+  const borde = k.createRadialGradient(0, 0, r * W * .8, 0, 0, r * W * 1.15);
+  borde.addColorStop(0, '#000'); borde.addColorStop(1, '#0000');
+  k.fillStyle = borde; k.fillRect(-2 * W, -2 * H, 4 * W, 4 * H);
+  g.drawImage(parche, 0, 0);
+  return { foto: c.toDataURL('image/jpeg', .92), ok: true };
+}
+
+const clavePuesto = lista => `puesto:${real.v}:${idsDe(lista).sort().join()}`;
+function crear(lista, clv, seed) {
+  if (!enCurso.has(clv)) enCurso.set(clv, (async () => {
+    const r = await fetch(IA.url, { method: 'POST', headers: { Authorization: 'Bearer ' + llave, 'Content-Type': 'application/json' }, body: await armarPedido(lista, seed) })
+      .catch(e => { throw e instanceof TypeError ? new Error('No se pudo conectar. Revisa el internet.') : e; });
+    if (r.status === 401) throw new Error('La llave no sirve o ya venció.');
+    if (r.status === 402 || r.status === 403) throw new Error('Se acabó el saldo o el tope de la llave.');
+    if (!r.ok) throw new Error('No se pudo crear la foto (error ' + r.status + ').');
+    const res = await pegarCara('data:image/png;base64,' + (await r.json()).data[0].b64_json);
+    if (res.ok) await guardarKV(clv, res.foto);
+    return res;
+  })().finally(() => enCurso.delete(clv)));
+  return enCurso.get(clv);
+}
+
+function puesto(lista) {
+  const caja = el('div', { class: 'puesto' });
+  const poner = (...cosas) => caja.replaceChildren(...cosas.filter(Boolean));
+  const generar = seed => {
+    if (!real || !llave) { pantalla = 'cuerpo'; pintar(); return alert('Primero sube tu foto y pega la llave, en "Verme puesto".'); }
+    mostrar(crear(lista, clavePuesto(lista), seed));
+  };
+  const rehacer = () => el('button', { onclick: () => generar(Math.floor(Math.random() * 1e9)) }, `Rehacer (${IA.costo})`);
+  const verFoto = (src, ok) => poner(el('img', { src, alt: 'Tú con este outfit' }),
+    !ok && el('p', { class: 'nota' }, 'La IA movió la foto y no pude poner tu cara real. Toca Rehacer.'), rehacer());
+  const mostrar = async promesa => {
+    poner(el('p', { class: 'nota' }, 'Creando tu foto. Tarda cerca de un minuto, no cierres la app.'));
+    try { const r = await promesa; verFoto(r.foto, r.ok); }
+    catch (e) { poner(el('p', { class: 'nota' }, e.message), el('button', { onclick: () => generar() }, 'Intentar otra vez')); }
+  };
+  poner(el('button', { class: 'si', onclick: () => generar() }, `Vérmelo puesto (${IA.costo})`));
+  if (real) {
+    const clv = clavePuesto(lista);
+    if (enCurso.has(clv)) mostrar(enCurso.get(clv));
+    else pedir(almacen('kv').get(clv)).then(f => f && verFoto(f, true));
+  }
+  return caja;
+}
+
+async function ponerReal(archivo) {
+  try {
+    const origen = await leerImagen(archivo, 1600);
+    const [c, g] = lienzo(768, 1024);
+    g.fillStyle = '#d6d3cc'; g.fillRect(0, 0, 768, 1024);
+    const k = Math.min(768 / origen.width, 1024 / origen.height), w = origen.width * k, h = origen.height * k;
+    g.drawImage(origen, (768 - w) / 2, (1024 - h) / 2, w, h);
+    real = { foto: c.toDataURL('image/jpeg', .85), ovalo: { x: .5, y: .12, r: .055 }, v: Date.now() };
+    await pedir(almacen('kv', 'readwrite').delete(IDBKeyRange.bound('puesto:', 'puesto:￿')));
+    await guardarKV('real', real); pintar();
+  } catch { alert('No pude abrir esa foto.'); }
+}
+
+function marcarCara() {
+  const o = real.ovalo;
+  const ovalo = el('ellipse', { fill: 'none', stroke: '#fff', 'stroke-width': 4, 'stroke-dasharray': '10 6' });
+  const mover = () => Object.entries({ cx: o.x * 768, cy: o.y * 1024, rx: o.r * 768, ry: o.r * 768 * 1.35 }).forEach(([k, v]) => ovalo.setAttribute(k, v));
+  const guardar = () => guardarKV('real', real);
+  const svg = el('svg', { viewBox: '0 0 768 1024', class: 'marcar', onclick: e => {
+    const b = svg.getBoundingClientRect();
+    o.x = (e.clientX - b.left) / b.width; o.y = (e.clientY - b.top) / b.height;
+    mover(); guardar();
+  } }, el('image', { href: real.foto, width: 768, height: 1024 }), ovalo);
+  mover();
+  return [el('p', { class: 'nota' }, 'Toca el centro de tu nariz y ajusta el óvalo hasta cubrir solo la cara, de la frente al mentón.'), svg,
+    el('label', {}, 'Tamaño del óvalo', el('input', { type: 'range', min: .02, max: .2, step: .002, value: o.r,
+      oninput: e => { o.r = +e.target.value; mover(); }, onchange: guardar }))];
+}
+
+function seccionPuesto() {
+  const campo = el('input', { type: 'password', autocomplete: 'off', placeholder: 'sk_...' });
+  const cambiarLlave = async v => { llave = v; await guardarKV('llave', v); pintar(); };
+  return [el('h2', {}, 'Verme puesto (con IA)'),
+    el('p', { class: 'nota' }, 'Sube una foto tuya de cuerpo entero, de frente, contra una pared lisa, con ropa pegada y corta. Al pedir un look, esa foto y las prendas se envían a Pollinations y a Google. Cada look nuevo cuesta cerca de $0,035.'),
+    el('div', { class: 'fila' }, el('label', { class: 'btn si' }, real ? 'Cambiar foto' : 'Subir foto',
+      el('input', { type: 'file', accept: 'image/*', hidden: true, onchange: e => ponerReal(e.target.files[0]) }))),
+    real && marcarCara(),
+    llave ? el('div', { class: 'fila' }, el('p', { class: 'nota' }, 'Llave guardada en este teléfono.'), el('button', { onclick: () => cambiarLlave(null) }, 'Quitar llave'))
+      : el('form', { onsubmit: e => { e.preventDefault(); const v = campo.value.trim(); v.startsWith('sk_') ? cambiarLlave(v) : alert('La llave empieza con sk_'); } },
+        el('label', {}, 'Llave de Pollinations', campo), el('button', {}, 'Guardar llave'))];
+}
+
 // ---------- respaldo ----------
 async function exportar() {
-  const archivo = new File([JSON.stringify({ app: 'percha', prendas, perfil, dias, looks, vetados, yo })], `percha-respaldo-${hoy()}.json`, { type: 'application/json' });
+  const archivo = new File([JSON.stringify({ app: 'percha', prendas, perfil, dias, looks, vetados, yo, real })], `percha-respaldo-${hoy()}.json`, { type: 'application/json' });
   if (navigator.canShare?.({ files: [archivo] })) return navigator.share({ files: [archivo] }).catch(() => {});
   el('a', { href: URL.createObjectURL(archivo), download: archivo.name }).click();
 }
@@ -333,6 +501,7 @@ async function importar(archivo) {
     for (const p of r.prendas) await pedir(almacen('prendas', 'readwrite').put(p));
     if (r.perfil) await guardarKV('perfil', r.perfil);
     if (r.yo && /^data:image\/(png|jpeg);base64,/.test(r.yo.foto) && r.yo.prop > 0) await guardarKV('yo', r.yo);
+    if (r.real && /^data:image\/jpeg;base64,/.test(r.real.foto) && ['x', 'y', 'r'].every(k => Number.isFinite(r.real.ovalo?.[k]))) await guardarKV('real', r.real);
     await guardarKV('dias', { ...r.dias, ...dias });
     await guardarKV('looks', [...new Map([...looks, ...(r.looks || [])].map(l => [l.join(), l])).values()]);
     await guardarKV('vetados', [...new Set([...vetados, ...(r.vetados || [])])]);

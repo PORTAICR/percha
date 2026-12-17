@@ -59,3 +59,28 @@ assert(hoyEs('salida formal').every(o => o.prendas.some(x => x.id === 34)));
 assert(hoyEs('cena familiar').length > 0 && hoyEs('salida con familia').length > 0);
 assert(Object.keys(L.EVENTOS).every(e => Array.isArray(L.EVENTOS[e].usa)));
 console.log('OK planes');
+// feedback 1: rayas del recorte y tamano sobre el cuerpo
+const lienzo = (w, h, rects) => { const d = new Uint8ClampedArray(w * h * 4); for (const [x0, y0, x1, y1] of rects) for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) d[(y * w + x) * 4 + 3] = 255; return d; };
+const conRayas = lienzo(200, 200, [[0, 20, 3, 180], [197, 20, 200, 180], [70, 20, 130, 60], [70, 60, 92, 190], [108, 60, 130, 190]]);
+const caja = L.limpiar(conRayas, 200, 200);
+assert.deepEqual(caja, { x: 70, y: 20, w: 60, h: 170 }, 'las rayas no cuentan');
+assert.equal(L.limpiar(lienzo(100, 50, [[5, 10, 40, 30], [60, 10, 95, 30]]), 100, 50).w, 90, 'un par se conserva');
+assert.equal(L.medir(lienzo(60, 170, [[0, 0, 60, 40], [0, 40, 22, 170], [38, 40, 60, 170]]), 60, 170).tipo, 'abajo');
+assert.equal(L.medir(lienzo(100, 120, [[0, 0, 100, 40], [18, 40, 82, 120]]), 100, 120).tipo, 'arriba');
+assert.equal(L.medir(lienzo(100, 40, [[0, 5, 45, 35], [55, 5, 100, 35]]), 100, 40).tipo, 'zapatos');
+const cuerpoM = { busto: 100, cintura: 82, cadera: 106 };
+const tee = L.tallaje({ tipo: 'arriba', prop: 1.19, anchos: [1, 1, .7], escala: 1 }, cuerpoM, 155);
+assert(tee.w > 44 && tee.w < 52, 'camiseta: ancho por el torso ' + tee.w);
+assert(.165 * 155 + tee.h < .53 * 155, 'camiseta: termina en la cadera');
+const jean = L.tallaje({ tipo: 'abajo', prop: 2.6, anchos: [.95, .9, .8], escala: 1 }, cuerpoM, 155);
+assert(jean.w > 36 && jean.w < 44 && .39 * 155 + jean.h > .88 * 155, 'jeans: llega al tobillo');
+console.log('OK tamanos');
+
+{ // alinear: encuentra cuanto se corrio un dibujo
+  const { alinear } = require('./logic.js');
+  const w = 40, h = 40, dibujo = (ox, oy) => Uint8Array.from({ length: w * h }, (_, i) => {
+    const x = i % w - ox, y = (i / w | 0) - oy; return (x * 37 + y * 91 + x * y * 13) & 255; });
+  const m = alinear(dibujo(0, 0), dibujo(3, -2), w, h, { x: 10, y: 10, w: 20, h: 20 }, 6);
+  assert.deepStrictEqual([m.dx, m.dy, m.error], [3, -2, 0]);
+  console.log('OK alinear');
+}

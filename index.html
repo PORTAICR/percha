@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self' https://gen.pollinations.ai">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Percha">
 <meta name="theme-color" content="#f6f1ea">
@@ -47,6 +47,8 @@ dialog{width:min(92vw,480px);border:0;border-radius:16px;padding:16px;background
 dialog::backdrop{background:#2b223099}
 #previa img{max-height:164px;min-height:0}
 #previa{height:180px;display:grid;place-items:center;margin-bottom:10px;background:#fff;border-radius:10px;padding:8px}
+.puesto{display:grid;gap:8px;margin:8px 0}.puesto img{width:100%;max-height:none;border-radius:10px}
+svg.marcar{width:100%;border-radius:10px;touch-action:manipulation;margin-bottom:8px}
 [hidden]{display:none!important}
 </style>
 </head>
