@@ -1,1 +1,1 @@
-{"name":"Percha","short_name":"Percha","start_url":"./","display":"standalone","background_color":"#f6f1ea","theme_color":"#f6f1ea","icons":[{"src":"icon.png","sizes":"512x512","type":"image/png"}]}
+{"name":"Percha","short_name":"Percha","start_url":"./","display":"standalone","background_color":"#f6f1ea","theme_color":"#f6f1ea","icons":[{"src":"icon.png?v=2","sizes":"512x512","type":"image/png"}]}
