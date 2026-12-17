@@ -59,11 +59,13 @@ const PRINCIPALES = ['arriba', 'abajo', 'vestido'];
 // Identifica una combinacion por sus piezas principales (para "no me gusta").
 const clave = o => o.filter(p => PRINCIPALES.includes(p.tipo)).map(p => p.id).sort().join('+');
 
-// Poner o quitar una prenda de un look: una por tipo; vestido y arriba/abajo se excluyen.
+// Poner o quitar una prenda de un look: una por tipo, salvo arriba que admite dos capas
+// (la primera va debajo, la segunda encima). Vestido y arriba/abajo se excluyen.
 function alternar(look, p) {
   if (look.some(x => x.id === p.id)) return look.filter(x => x.id !== p.id);
-  const choca = t => t === p.tipo || (p.tipo === 'vestido' && (t === 'arriba' || t === 'abajo')) || (t === 'vestido' && (p.tipo === 'arriba' || p.tipo === 'abajo'));
-  return [...look.filter(x => !choca(x.tipo)), p];
+  const encima = p.tipo === 'arriba' && look.filter(x => x.tipo === 'arriba')[1]; // una tercera cambia la de encima
+  const choca = t => (t === p.tipo && t !== 'arriba') || (p.tipo === 'vestido' && (t === 'arriba' || t === 'abajo')) || (t === 'vestido' && (p.tipo === 'arriba' || p.tipo === 'abajo'));
+  return [...look.filter(x => !choca(x.tipo) && x !== encima), p];
 }
 
 function colorDe(r, g, b) {

@@ -119,10 +119,10 @@ function avatar(outfit = []) {
 // ---------- pantallas ----------
 const editar = lista => { borrador = [...lista]; pantalla = 'editar'; pintar(); scrollTo(0, 0); };
 const idsDe = lista => lista.map(p => p.id);
-const porIds = ids => prendas.filter(p => ids.includes(p.id));
+const porIds = ids => ids.map(id => prendas.find(p => p.id === id)).filter(Boolean); // respeta el orden de las capas
 async function guardarLook(lista) {
-  const ids = idsDe(lista).sort();
-  if (!looks.some(l => l.join() === ids.join())) { looks.unshift(ids); await guardarKV('looks', looks); }
+  const ids = idsDe(lista), igual = l => [...l].sort().join();
+  if (!looks.some(l => igual(l) === igual(ids))) { looks.unshift(ids); await guardarKV('looks', looks); }
 }
 // Con la IA activa no se pega la ropa encima de la foto: solo las prendas y la foto real.
 const conIA = () => Boolean(real && llave);
@@ -165,7 +165,7 @@ const PANTALLAS = {
       verOutfit(borrador, borrador.length > 0 && usar(borrador)),
       el('div', { class: 'fila' }, el('button', { onclick: async e => { if (borrador.length) { await guardarLook(borrador); e.target.textContent = 'Guardado'; } } }, 'Guardar look'),
         el('button', { onclick: () => { pantalla = 'hoy'; pintar(); } }, 'Volver')),
-      el('p', { class: 'nota' }, 'Toca una prenda para ponerla o quitarla.'),
+      el('p', { class: 'nota' }, 'Toca una prenda para ponerla o quitarla. Para ponerte dos de arriba, toca primero la de abajo y después la de encima.'),
       TIPOS.map(t => {
         const lista = prendas.filter(p => p.tipo === t);
         return lista.length && [el('h2', {}, NOMBRE[t] ?? t),
@@ -367,8 +367,10 @@ async function comoJpeg(src, max) {
 
 // El pedido pesa menos de 1 MB: asi Pollinations no guarda las fotos en un enlace.
 async function armarPedido(lista, seed) {
+  const encima = capa(lista);
   const prompt = 'Edit image 1, a photo of me. Change only my clothes: dress me in '
-    + lista.map((p, i) => `the ${EN_INGLES[p.tipo]} from image ${i + 2}`).join(', ')
+    + lista.map((p, i) => p === encima ? `over that top, as a second visible layer, the top from image ${i + 2} (open and unbuttoned if it has front buttons)`
+      : `the ${EN_INGLES[p.tipo]} from image ${i + 2}`).join(', ')
     + '. Keep the real color, fabric, pattern and cut of each item, without hangers or clips. Everything else must stay exactly as in image 1: '
     + 'framing, pose, head position and size, face, hair, body shape, hands, feet, background and lighting. Do not slim or beautify me. Do not zoom, crop or move me.';
   for (const max of [768, 560, 400]) {
@@ -409,7 +411,9 @@ async function pegarCara(src) {
   return { foto: c.toDataURL('image/jpeg', .92), ok: true };
 }
 
-const clavePuesto = lista => `puesto:${real.v}:${idsDe(lista).sort().join()}`;
+// El orden solo importa cuando hay dos de arriba, asi las fotos ya creadas siguen sirviendo.
+const capa = lista => lista.filter(p => p.tipo === 'arriba')[1];
+const clavePuesto = lista => `puesto:${real.v}:${idsDe(lista).sort().join()}${capa(lista) ? ':' + capa(lista).id : ''}`;
 function crear(lista, clv, seed) {
   if (!enCurso.has(clv)) enCurso.set(clv, (async () => {
     const r = await fetch(IA.url, { method: 'POST', headers: { Authorization: 'Bearer ' + llave, 'Content-Type': 'application/json' }, body: await armarPedido(lista, seed) })

@@ -37,6 +37,11 @@ assert.deepEqual(L.alternar([ropa[0], ropa[2], ropa[5]], vest).map(x => x.id), [
 assert.deepEqual(L.alternar([vest], vest), []);
 assert.deepEqual([[10, 10, 10], [250, 250, 250], [128, 128, 128], [190, 30, 40], [30, 45, 90], [120, 75, 45], [50, 130, 80], [240, 160, 180]].map(c => L.colorDe(...c)),
   ['negro', 'blanco', 'gris', 'rojo', 'azul', 'cafe', 'verde', 'rosado']);
+const [camiseta, camisa, otra] = [91, 92, 93].map(id => p(id, 'arriba', 'blanco'));
+const capas = L.alternar(L.alternar([ropa[2]], camiseta), camisa);
+assert.deepEqual(capas.map(x => x.id), [ropa[2].id, 91, 92], 'camiseta debajo y camisa encima');
+assert.deepEqual(L.alternar(capas, otra).map(x => x.id), [ropa[2].id, 91, 93], 'la tercera cambia la de encima');
+assert.deepEqual(L.alternar(capas, vest).map(x => x.id), [vest.id], 'el vestido quita las capas');
 console.log('OK funciones nuevas');
 const m = { busto: 98, cintura: 72, cadera: 106 };
 assert(L.ajuste('vestido', 'ajustado', .385, m) < L.ajuste('vestido', 'ajustado', .28, m), 'entalla la cintura');
