@@ -346,7 +346,7 @@ async function agregar(archivos) {
 
 // ---------- verme puesto (IA) ----------
 // La IA cambia solo la ropa sobre su foto; la cara original se pega encima.
-const IA = { url: 'https://gen.pollinations.ai/v1/images/edits', modelo: 'google/gemini-3.1-flash-lite-image', costo: '$0,035' };
+const IA = { url: 'https://gen.pollinations.ai/v1/images/edits', modelo: 'google/gemini-3.1-flash-lite-image' };
 const EN_INGLES = { arriba: 'top', abajo: 'bottoms', vestido: 'dress', abrigo: 'jacket or coat worn on top', zapatos: 'shoes',
   bolso: 'handbag', cinturon: 'belt', aretes: 'earrings', collar: 'necklace', accesorio: 'accessory' };
 const enCurso = new Map();
@@ -427,7 +427,7 @@ function puesto(lista) {
     if (!real || !llave) { pantalla = 'cuerpo'; pintar(); return alert('Primero sube tu foto y pega la llave, en "Verme puesto".'); }
     mostrar(crear(lista, clavePuesto(lista), seed));
   };
-  const rehacer = () => el('button', { onclick: () => generar(Math.floor(Math.random() * 1e9)) }, `Rehacer (${IA.costo})`);
+  const rehacer = () => el('button', { onclick: () => generar(Math.floor(Math.random() * 1e9)) }, 'Rehacer');
   const verFoto = (src, ok) => poner(el('img', { src, alt: 'Tú con este outfit' }),
     !ok && el('p', { class: 'nota' }, 'La IA movió la foto y no pude poner tu cara real. Toca Rehacer.'), rehacer());
   const mostrar = async promesa => {
@@ -435,7 +435,7 @@ function puesto(lista) {
     try { const r = await promesa; verFoto(r.foto, r.ok); }
     catch (e) { poner(el('p', { class: 'nota' }, e.message), el('button', { onclick: () => generar() }, 'Intentar otra vez')); }
   };
-  poner(el('button', { class: 'si', onclick: () => generar() }, `Vérmelo puesto (${IA.costo})`));
+  poner(el('button', { class: 'si', onclick: () => generar() }, 'Vérmelo puesto'));
   if (real) {
     const clv = clavePuesto(lista);
     if (enCurso.has(clv)) mostrar(enCurso.get(clv));
@@ -477,7 +477,7 @@ function seccionPuesto() {
   const campo = el('input', { type: 'password', autocomplete: 'off', placeholder: 'sk_...' });
   const cambiarLlave = async v => { llave = v; await guardarKV('llave', v); pintar(); };
   return [el('h2', {}, 'Verme puesto (con IA)'),
-    el('p', { class: 'nota' }, 'Sube una foto tuya de cuerpo entero, de frente, contra una pared lisa, con ropa pegada y corta. Al pedir un look, esa foto y las prendas se envían a Pollinations y a Google. Cada look nuevo cuesta cerca de $0,035.'),
+    el('p', { class: 'nota' }, 'Sube una foto tuya de cuerpo entero, de frente, contra una pared lisa, con ropa pegada y corta.'),
     el('div', { class: 'fila' }, el('label', { class: 'btn si' }, real ? 'Cambiar foto' : 'Subir foto',
       el('input', { type: 'file', accept: 'image/*', hidden: true, onchange: e => ponerReal(e.target.files[0]) }))),
     real && marcarCara(),
