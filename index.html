@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Percha">
+<meta name="theme-color" content="#f6f1ea">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon.png">
+<title>Percha</title>
+<style>
+:root{--papel:#f6f1ea;--tinta:#2b2230;--vino:#7a2e4d;--linea:#ddd3c7;--gris:#6f6670;color-scheme:light}
+*{box-sizing:border-box;margin:0}
+body{font:16px/1.4 -apple-system,system-ui,sans-serif;background:var(--papel);color:var(--tinta);padding:calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 84px);max-width:520px;margin:auto}
+h1,h2{font-family:ui-serif,"New York",Georgia,serif;font-weight:600}
+h1{font-size:30px;margin-bottom:12px}h2{font-size:20px;margin:24px 0 8px}
+p.nota{color:var(--gris);font-size:14px;margin:8px 0}
+button,select,input,.btn{font:inherit;color:inherit;min-height:44px;border:1px solid var(--linea);border-radius:10px;background:#fff;padding:8px 12px}
+button.si,.btn.si{background:var(--vino);border-color:var(--vino);color:#fff;font-weight:600}
+.btn{display:inline-flex;align-items:center;justify-content:center}
+label{display:grid;gap:4px;font-size:14px;color:var(--gris);margin-bottom:10px}
+label>input,label>select{color:var(--tinta);width:100%;font-size:16px}
+.fila{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.fila>*{flex:1}
+.dos{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+.cuadros{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.cuadros button{padding:6px;aspect-ratio:1;min-width:0;overflow:hidden}.cuadros img{width:100%;height:100%}
+img{max-width:100%;max-height:100%;object-fit:contain}
+.outfit{border-top:1px solid var(--linea);padding:16px 0}
+.vista{display:grid;grid-template-columns:3fr 1fr;gap:8px;margin-bottom:8px}
+.vista svg{width:100%;height:420px}
+.tira{display:flex;flex-direction:column;gap:6px}.tira img{height:64px}
+.cuadros button{background:#f1efec}
+.cuadros img,.tira img,.mini img{filter:drop-shadow(0 3px 4px #0003)}
+.cuadros button[aria-pressed=true]{border:3px solid var(--vino);background:#fff}
+.cuadros button.lavando{opacity:.45}
+dialog{max-height:90dvh;overflow:auto}
+.mini{display:flex;gap:6px;overflow-x:auto;margin:6px 0}.mini img{height:72px}
+.chk{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.chk label{display:flex;align-items:center;gap:6px;margin:0;border:1px solid var(--linea);border-radius:10px;padding:0 10px;min-height:44px;background:#fff;color:var(--tinta)}
+.chk input{min-height:0;width:auto}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--papel);border-top:1px solid var(--linea);padding:6px 6px calc(env(safe-area-inset-bottom) + 6px)}
+nav button{flex:1;border:0;background:none;font-size:14px;color:var(--gris)}
+nav button[aria-current=page]{color:var(--vino);font-weight:700}
+dialog{width:min(92vw,480px);border:0;border-radius:16px;padding:16px;background:var(--papel);color:var(--tinta);margin:auto}
+dialog::backdrop{background:#2b223099}
+#previa img{max-height:164px;min-height:0}
+#previa{height:180px;display:grid;place-items:center;margin-bottom:10px;background:#fff;border-radius:10px;padding:8px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main></main>
+<nav></nav>
+<dialog>
+  <form method="dialog" id="ficha">
+    <div id="previa"></div>
+    <label class="chk"><span><input type="checkbox" name="fondo" checked> Quitar el fondo</span></label>
+    <div class="dos">
+      <label>Tipo<select name="tipo"></select></label>
+      <label>Color<select name="color"></select></label>
+      <label>Corte<select name="corte"></select></label>
+      <label>Clima<select name="clima"></select></label>
+    </div>
+    <div class="chk" id="ocasiones"></div>
+    <p class="nota">Si no marcas ninguna ocasión (disfraz, pijama), la app nunca la propone sola.</p>
+    <label>Tamaño sobre el avatar<input type="range" name="escala" min="0.5" max="1.6" step="0.05"></label>
+    <label>Subir o bajar sobre el avatar<input type="range" name="dy" min="-15" max="15" step="0.5"></label>
+    <div class="chk">
+      <label><input type="checkbox" name="comoda"> Muy cómoda</label>
+      <label><input type="checkbox" name="delicada"> No para lluvia</label>
+      <label><input type="checkbox" name="lavando"> En la lavadora</label>
+    </div>
+    <label>Cuánto costó, en colones (opcional)<input type="number" name="precio" min="0" inputmode="numeric"></label>
+    <p class="nota" id="usos"></p>
+    <p><button value="combinar" id="combinar">Combinar con esta</button></p>
+    <div class="fila"><button value="cancelar" formnovalidate>Cancelar</button><button value="borrar" id="borrar">Borrar</button><button value="guardar" class="si">Guardar</button></div>
+  </form>
+</dialog>
+<script src="logic.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

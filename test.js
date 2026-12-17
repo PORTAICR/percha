@@ -1,0 +1,61 @@
+const assert = require('assert');
+const L = require('./logic.js');
+assert.equal(L.tipoCuerpo({ busto: 90, cintura: 66, cadera: 92 }), 'reloj de arena');
+assert.equal(L.tipoCuerpo({ busto: 86, cintura: 70, cadera: 98 }), 'pera');
+assert.equal(L.tipoCuerpo({ busto: 100, cintura: 75, cadera: 90 }), 'triangulo invertido');
+assert.equal(L.tipoCuerpo({ busto: 90, cintura: 76, cadera: 92 }), 'rectangular');
+assert.equal(L.tipoCuerpo({ busto: 95, cintura: 92, cadera: 96 }), 'ovalado');
+
+const p = (id, tipo, color, corte = 'recto', clima = 'todo') => ({ id, tipo, color, corte, clima, ocasiones: ['casual'] });
+const ropa = [p(1, 'arriba', 'blanco'), p(2, 'arriba', 'rojo'), p(3, 'abajo', 'negro'), p(4, 'abajo', 'verde'), p(5, 'abrigo', 'gris', 'recto', 'fresco'), p(6, 'zapatos', 'negro')];
+const ctx = { ocasion: 'casual', clima: 'calor', cuerpo: 'pera', hoy: '2026-12-16' };
+const r = L.sugerir(ropa, ctx, 3, () => 0);
+assert.equal(r.length, 3);
+assert(r.every(o => L.combinaColor(o.prendas)), 'no mezcla rojo con verde');
+assert(r.every(o => !o.prendas.some(x => x.tipo === 'abrigo')), 'sin abrigo con calor');
+assert(r[0].motivo.includes('Claro arriba'));
+assert.equal(L.sugerir([], ctx).length, 0);
+assert.equal(L.diasSin(1, { '2026-12-10': [1], '2026-12-20': [1] }, '2026-12-16'), 6);
+assert.equal(L.maleta(ropa, 1, 'calor').filter(x => x.tipo === 'arriba').length, 1);
+
+// cuadro rojo de 6x6 sobre fondo blanco de 10x10
+const d = new Uint8ClampedArray(400).fill(255);
+for (let y = 2; y < 8; y++) for (let x = 2; x < 8; x++) d.set([200, 0, 0, 255], (y * 10 + x) * 4);
+assert.deepEqual(L.quitarFondo(d, 10, 10), { x: 2, y: 2, w: 6, h: 6 });
+assert.equal(d[3], 0);
+assert.equal(L.quitarFondo(new Uint8ClampedArray(400).fill(255), 10, 10), null);
+console.log('OK');
+// fijar prendas, lavadora, lluvia, vetos y editor
+const base = { ...ctx, ocasion: 'casual' };
+assert(L.sugerir(ropa, { ...base, fijas: [2] }).every(o => o.prendas.some(x => x.id === 2)));
+assert(L.sugerir(ropa, base).length && L.sugerir(ropa.map(x => ({ ...x, lavando: x.tipo === 'arriba' })), base).length === 0);
+assert(L.sugerir(ropa.map(x => ({ ...x, delicada: x.id === 6 })), { ...base, plan: 'lluvia' }).every(o => !o.prendas.some(x => x.id === 6)));
+const veto = L.clave(r[0].prendas);
+assert(L.sugerir(ropa, { ...base, vetados: [veto] }).every(o => L.clave(o.prendas) !== veto));
+const vest = p(9, 'vestido', 'negro');
+assert.deepEqual(L.alternar([ropa[0], ropa[2], ropa[5]], vest).map(x => x.id), [6, 9]);
+assert.deepEqual(L.alternar([vest], vest), []);
+assert.deepEqual([[10, 10, 10], [250, 250, 250], [128, 128, 128], [190, 30, 40], [30, 45, 90], [120, 75, 45], [50, 130, 80], [240, 160, 180]].map(c => L.colorDe(...c)),
+  ['negro', 'blanco', 'gris', 'rojo', 'azul', 'cafe', 'verde', 'rosado']);
+console.log('OK funciones nuevas');
+const m = { busto: 98, cintura: 72, cadera: 106 };
+assert(L.ajuste('vestido', 'ajustado', .385, m) < L.ajuste('vestido', 'ajustado', .28, m), 'entalla la cintura');
+assert(L.ajuste('vestido', 'ajustado', .49, m) > 1, 'abre en la cadera');
+assert.equal(L.ajuste('vestido', 'ajustado', .8, m), L.ajuste('vestido', 'ajustado', .49, m), 'bajo la cadera cuelga');
+assert.equal(L.ajuste('arriba', 'suelto', .385, m), 1);
+assert(L.ajuste('abajo', 'ajustado', .375, m) < 1 && L.ajuste('abajo', 'ajustado', .95, m) >= .75);
+console.log('OK ajuste');
+const payaso = { ...p(20, 'vestido', 'estampado'), ocasiones: [] };
+assert(L.sugerir([...ropa, payaso], base).every(o => !o.prendas.some(x => x.id === 20)), 'sin ocasion no se propone');
+assert(L.maleta([payaso], 8, 'calor').length === 0);
+assert(L.sugerir([...ropa, payaso], { ...base, fijas: [20] }).some(o => o.prendas.some(x => x.id === 20)), 'si ella la elige, si');
+assert(!L.combinaColor([p(21, 'arriba', 'estampado'), p(22, 'abajo', 'estampado')]), 'no dos estampados');
+console.log('OK disfraz y estampados');
+const q = (id, tipo, ocasiones, comoda) => ({ ...p(id, tipo, 'negro'), ocasiones, comoda });
+const ropero = [q(30, 'arriba', ['casual']), q(31, 'abajo', ['casual']), q(32, 'zapatos', ['casual'], false), q(33, 'zapatos', ['casual'], true), q(34, 'vestido', ['formal'])];
+const hoyEs = ocasion => L.sugerir(ropero, { ...base, ocasion }, 3, () => 0);
+assert(hoyEs('salir a caminar').every(o => o.prendas.some(x => x.id === 33) && !o.prendas.some(x => x.id === 32)), 'caminar: solo comodos');
+assert(hoyEs('salida formal').every(o => o.prendas.some(x => x.id === 34)));
+assert(hoyEs('cena familiar').length > 0 && hoyEs('salida con familia').length > 0);
+assert(Object.keys(L.EVENTOS).every(e => Array.isArray(L.EVENTOS[e].usa)));
+console.log('OK planes');
